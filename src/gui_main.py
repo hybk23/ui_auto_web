@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 import asyncio
 import base64
@@ -5,6 +7,8 @@ import logging
 from pathlib import Path
 
 # 在导入其他库之前设置日志级别，避免输出包含长内容的调试信息
+from typing import List, Tuple
+
 logging.basicConfig(level=logging.DEBUG)
 # 特别禁用可能输出长内容的库的调试信息
 logging.getLogger('qasync').setLevel(logging.WARNING)
@@ -22,9 +26,8 @@ from playwright.async_api import async_playwright
 from llm import generate_opera, ui_analyzer, pic_analyzer
 from operate.operate_web import WebController, extract_json_from_response
 from dom.dom_elem import get_related_elements
-from prompt.p_generate import get_updated_state, format_browser_state_prompt
+from prompt.prompt_generate import get_updated_state, format_browser_state_prompt
 from Prompts import ui_analyzer_expert, task_analyzer, pic_analyzer_expert, pic_analyzer_expert_2
-from main import extract_operations, parse_agent_output  # 只用到这个，call_with_retry换成异步版
 from playwright.async_api import Browser, BrowserContext, Page
 
 ENHANCED_PAGE_INIT_SCRIPT = """
@@ -99,6 +102,40 @@ async def async_call_with_retry(func, max_retries=3, delay=2, *args, **kwargs):
 
     return f"函数 {func.__name__} 经过 {max_retries + 1} 次尝试后失败，最后错误: {str(last_error)}" if last_error else "调用失败"
 
+
+def parse_agent_output(response: str) -> Tuple[str, str, List[str]]:
+    """
+    从模型返回中解析出 thinking、task 和 operations 字符串格式
+    支持 response 为带 markdown ```json 的字符串
+    返回: (thinking, task, operations_list)
+    """
+    # 1. 去除 markdown 的 ```json 包裹
+    json_match = re.search(r'```json\s*(\{.*?\})\s*```', response, re.DOTALL)
+    if json_match:
+        response = json_match.group(1).strip()
+    else:
+        # 如果不是 markdown 格式，也允许直接是 JSON 字符串
+        response = response.strip()
+
+    # 2. 尝试解析 JSON
+    try:
+        data = json.loads(response)
+    except json.JSONDecodeError as e:
+        print("❌ JSON 解析失败:", e)
+        print("原始 response:", response[:300])
+        return "", "", []
+
+    # 3. 提取字段
+    thinking = data.get("thinking", "")
+    task = data.get("task", "")
+
+    operations = []
+    for op in data.get("operations", []):
+        operations.append(
+            f"[操作：{op.get('action', '')}，对象：{op.get('target', '')}，内容：{op.get('content', '')}]"
+        )
+
+    return thinking, task, operations
 
 class ChatCard(QFrame):
     """每一轮思考的卡片"""
