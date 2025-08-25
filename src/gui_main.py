@@ -23,7 +23,7 @@ from PyQt5.QtCore import Qt
 from qasync import QEventLoop, asyncSlot
 from playwright.async_api import async_playwright
 
-from llm import generate_opera, ui_analyzer, pic_analyzer
+from llm import ui_analyzer, pic_analyzer
 from operate.operate_web import WebController, extract_json_from_response
 from dom.dom_elem import get_related_elements
 from prompt.prompt_generate import get_updated_state, format_browser_state_prompt
